@@ -2,6 +2,8 @@ import csv
 from pathlib import Path
 from collections import Counter
 from aggregator.schemas import ProfileIn
+from datetime import datetime
+from aggregator.connectors.base import Connector
 
 
 # Getting the fields that are needed from project.csv
@@ -112,10 +114,11 @@ def pick_industry(project_ids: list[str], topics: dict) -> str | None:
 
 
 # Building the profile of one company in the common schema
+# The content_hash is added at the end
 def build_profile(org_id: str, org: dict, projects: dict, topics: dict) -> ProfileIn:
     ids = org["project_ids"]
     updated = max((projects[pid]["updated"] for pid in set(ids) if pid in projects), default="")
-    return ProfileIn(
+    profile = ProfileIn(
         source="cordis",
         source_id=org_id,
         profile_type="sme",
@@ -129,11 +132,28 @@ def build_profile(org_id: str, org: dict, projects: dict, topics: dict) -> Profi
         updated_at=updated or None,
         attributes={"activity_type": org["activity_type"], "project_count": len(set(ids))},
     )
+    profile.content_hash = profile.compute_hash()
+    return profile 
 
 
-# Main function of the connector: gives the profiles of all wanted companies one by one
-def fetch(base: Path):
+# Gives the profiles of all wanted companies one by one
+def iter_profiles(base: Path):
     projects, topics, orgs = read_all(base)
     for org_id, org in orgs.items():
         if is_wanted(org):
             yield build_profile(org_id, org, projects, topics)
+
+
+# The CORDIS connector, follows the contract of the base class
+class CordisConnector(Connector):
+    name = "cordis"
+
+    def __init__(self, data_dir: Path = Path("data/samples/cordis")):
+        self.data_dir = data_dir
+
+    # Full import when since is None, otherwise only profiles updated after that date
+    def fetch(self, since: datetime | None = None):
+        for profile in iter_profiles(self.data_dir):
+            if since and profile.updated_at and profile.updated_at <= since:
+                continue
+            yield profile
