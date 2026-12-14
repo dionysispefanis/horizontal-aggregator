@@ -1,9 +1,11 @@
 from aggregator.connectors.base import Connector
 from aggregator.connectors.cordis import CordisConnector
+from aggregator.connectors.yc import YCConnector
 
 # All connectors, by source name
 CONNECTORS: dict[str, type[Connector]] = {
     CordisConnector.name: CordisConnector,
+    YCConnector.name: YCConnector,
 }
 
 
