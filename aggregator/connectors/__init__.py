@@ -1,11 +1,15 @@
 from aggregator.connectors.base import Connector
 from aggregator.connectors.cordis import CordisConnector
 from aggregator.connectors.yc import YCConnector
+from aggregator.connectors.resume_atlas import ResumeAtlasConnector
+from aggregator.connectors.hn import HNConnector
 
 # All connectors, by source name
 CONNECTORS: dict[str, type[Connector]] = {
     CordisConnector.name: CordisConnector,
     YCConnector.name: YCConnector,
+    ResumeAtlasConnector.name: ResumeAtlasConnector,
+    HNConnector.name: HNConnector,
 }
 
 
