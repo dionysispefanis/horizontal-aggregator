@@ -18,7 +18,7 @@ def finish_run(conn, run_id: int, status: str, counts=None, error=None) -> None:
     conn.execute(
         """
         UPDATE sync_runs
-        SET finished_at = now(), status = %s,
+            SET finished_at = clock_timestamp(), status = %s,
             inserted = %s, updated = %s, skipped = %s, error = %s
         WHERE id = %s
         """,
