@@ -23,3 +23,24 @@ class ProfileDetail(BaseModel):
     anonymous: bool
     cluster_id: int | None
     cluster_label: str | None
+
+# One profile in a list (a card): short fields only, no full description
+# The snippet is the start of the description, and None for anonymous profiles
+class ProfileSummary(BaseModel):
+    id: int
+    source: str
+    profile_type: str
+    name: str
+    industry: str | None
+    region: str | None
+    skills: list[str]
+    snippet: str | None
+    anonymous: bool
+
+
+# One page of results, with the total number of profiles for the pager
+class ProfilePage(BaseModel):
+    items: list[ProfileSummary]
+    total: int
+    page: int
+    page_size: int

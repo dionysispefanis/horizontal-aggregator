@@ -18,3 +18,22 @@ def get_profile(profile_id: int) -> dict | None:
     """
     with connect() as conn:
         return conn.execute(query, (profile_id,)).fetchone()
+
+
+
+# Returns one page of profile cards and the total number of profiles
+# The snippet is the first 200 characters of the description, NULL for anonymous profiles
+def list_profiles(page: int, page_size: int) -> tuple[list[dict], int]:
+    query = """
+        SELECT id, source, profile_type, name, industry, region, skills,
+               CASE WHEN COALESCE((attributes->>'anonymous')::boolean, false)
+                    THEN NULL ELSE left(description, 200) END AS snippet,
+               COALESCE((attributes->>'anonymous')::boolean, false) AS anonymous
+        FROM profiles
+        ORDER BY id
+        LIMIT %s OFFSET %s
+    """
+    with connect() as conn:
+        items = conn.execute(query, (page_size, (page - 1) * page_size)).fetchall()
+        total = conn.execute("SELECT count(*) AS n FROM profiles").fetchone()["n"]
+    return items, total

@@ -1,7 +1,7 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 
 from api import repository
-from api.schemas import ProfileDetail
+from api.schemas import ProfileDetail, ProfilePage
 
 # The API application. The title and description appear on the Swagger page
 app = FastAPI(
@@ -14,6 +14,16 @@ app = FastAPI(
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+# Returns one page of profile cards (pagination only, filters come later)
+@app.get("/profiles", response_model=ProfilePage)
+def list_profiles(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+):
+    items, total = repository.list_profiles(page, page_size)
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 # Returns one profile by id, or 404 if it does not exist
