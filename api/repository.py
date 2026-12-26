@@ -1,8 +1,24 @@
 from api.db import connect
 
+# Whitelist of sort options: the API value -> the ORDER BY text.
+# The user never writes SQL, they only pick a key from this dict.
+# "id" is always the last criterion so pages are stable.
+SORT_OPTIONS = {
+    "id": "id",
+    "name": "lower(name), id",
+    "recent": "updated_at DESC NULLS LAST, id",
+}
 
-# Returns one profile as a dict, or None if the id does not exist
-# The description is NULL for anonymous profiles, so the raw text never leaves the database
+
+# Turns user text into a safe ILIKE pattern: the characters % _ and \
+# are escaped so they match themselves instead of acting as wildcards
+def like_pattern(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+# Returns one profile by id, or None if it does not exist.
+# Anonymous profiles never expose the raw description.
 def get_profile(profile_id: int) -> dict | None:
     query = """
         SELECT p.id, p.source, p.profile_type, p.name, p.industry, p.region,
@@ -20,17 +36,12 @@ def get_profile(profile_id: int) -> dict | None:
         return conn.execute(query, (profile_id,)).fetchone()
 
 
-# Builds the WHERE part of a query from the filters that were given
-# Only fixed SQL text is added here, the values travel separately as parameters
-def build_where(
-    profile_type: str | None,
-    source: str | None,
-    industry: str | None,
-    region: str | None,
-    skill: str | None,
-) -> tuple[str, list]:
+# Builds the WHERE clause and its parameters from the optional filters.
+# Only fixed SQL fragments go into the text; user values go into params (%s).
+def build_where(profile_type, source, industry, region, skill, q) -> tuple[str, list]:
     conditions = []
     params = []
+
     if profile_type:
         conditions.append("profile_type = %s")
         params.append(profile_type)
@@ -42,28 +53,42 @@ def build_where(
         params.append(industry)
     if region:
         conditions.append("region ILIKE %s")
-        params.append(f"%{region}%")
+        params.append(like_pattern(region))
     if skill:
         conditions.append(
-            "EXISTS (SELECT 1 FROM unnest(skills) AS s(skill) WHERE lower(s.skill) = lower(%s))"
+            "EXISTS (SELECT 1 FROM unnest(skills) AS s(skill) "
+            "WHERE lower(s.skill) = lower(%s))"
         )
         params.append(skill)
+    if q:
+        # Free-text search over name, description, skills and services
+        conditions.append(
+            "(name ILIKE %s OR description ILIKE %s "
+            "OR array_to_string(skills, ' ') ILIKE %s "
+            "OR array_to_string(services, ' ') ILIKE %s)"
+        )
+        params.extend([like_pattern(q)] * 4)
+
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     return where, params
 
 
-# Returns one page of profile cards that match the filters, and how many profiles match in total
-# The snippet is the first 200 characters of the description, NULL for anonymous profiles
+# Returns one page of profile summaries and the total number of matches.
+# Anonymous profiles get no snippet.
 def list_profiles(
-    page: int,
-    page_size: int,
-    profile_type: str | None = None,
-    source: str | None = None,
-    industry: str | None = None,
-    region: str | None = None,
-    skill: str | None = None,
-) -> tuple[list[dict], int]:
-    where, params = build_where(profile_type, source, industry, region, skill)
+    page,
+    page_size,
+    profile_type=None,
+    source=None,
+    industry=None,
+    region=None,
+    skill=None,
+    q=None,
+    sort="id",
+):
+    where, params = build_where(profile_type, source, industry, region, skill, q)
+    order_by = SORT_OPTIONS[sort]
+
     query = f"""
         SELECT id, source, profile_type, name, industry, region, skills,
                CASE WHEN COALESCE((attributes->>'anonymous')::boolean, false)
@@ -71,11 +96,32 @@ def list_profiles(
                COALESCE((attributes->>'anonymous')::boolean, false) AS anonymous
         FROM profiles
         {where}
-        ORDER BY id
+        ORDER BY {order_by}
         LIMIT %s OFFSET %s
     """
     count_query = f"SELECT count(*) AS n FROM profiles {where}"
+
     with connect() as conn:
         items = conn.execute(query, params + [page_size, (page - 1) * page_size]).fetchall()
         total = conn.execute(count_query, params).fetchone()["n"]
     return items, total
+
+
+# Returns the distinct values the UI needs for its filter dropdowns
+def get_filters() -> dict:
+    with connect() as conn:
+        types = conn.execute(
+            "SELECT DISTINCT profile_type FROM profiles ORDER BY 1"
+        ).fetchall()
+        sources = conn.execute(
+            "SELECT DISTINCT source FROM profiles ORDER BY 1"
+        ).fetchall()
+        industries = conn.execute(
+            "SELECT DISTINCT industry FROM profiles "
+            "WHERE industry IS NOT NULL AND industry <> '' ORDER BY 1"
+        ).fetchall()
+    return {
+        "profile_types": [r["profile_type"] for r in types],
+        "sources": [r["source"] for r in sources],
+        "industries": [r["industry"] for r in industries],
+    }
