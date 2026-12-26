@@ -1,76 +1,91 @@
 # Data sources
 
-Profiles are loaded from existing public datasets and APIs. Raw files go into `data/` (git-ignored).
+Profiles are loaded from existing public datasets and APIs. Raw files go into
+`data/` (git-ignored). Total in the database: **80,936 profiles**.
 
-| Source | Profile type | Format | Size | Licence |
+| Source | Profile type | Format | Profiles | Licence |
 |---|---|---|---|---|
-| CORDIS (FP7, H2020, Horizon Europe) | `sme` | CSV in zip | 56,099 companies | CC BY 4.0 (attribution required) |
-| Y Combinator (yc-oss) | `young_entrepreneur` | JSON | ~4,000 | not stated |
-| Synthetic LinkedIn profiles (Hugging Face) | `freelancer` | Parquet / rows API | 6,904 | not stated |
-| Resume Atlas (Hugging Face) | `freelancer` | CSV | 13,389 | MIT |
-| Hacker News hiring threads | company with needs, `freelancer` | Parquet (history), Algolia API (new posts) | 111,502 raw posts | not stated |
+| CORDIS (FP7, H2020, Horizon Europe) | `sme` | CSV in zip | 23,075 | CC BY 4.0 (attribution required) |
+| Y Combinator (yc-oss) | `young_entrepreneur` | JSON | 4,184 | not stated |
+| Resume Atlas (Hugging Face) | `freelancer` | CSV | 12,078 | MIT |
+| Hacker News hiring threads | `sme` 21,725, `freelancer` 19,874 | Algolia API | 41,599 | not stated |
 
-Profiles with fewer than 30 words of text do not go to the ML step. A content
-hash decides whether a profile changed.
+Profiles with fewer than 30 words of text do not go to the ML step. Field
+mappings are in `aggregator/connectors/<source>.py`.
 
 ## CORDIS
 
 Download: "Download projects as open data" on cordis.europa.eu/projects, one zip
-per programme. Two files: `organization.csv` (one row per organisation per
-project) and `project.csv` (one row per project), joined on
-`organization.projectID = project.id`. Separator `;`, encoding UTF-8.
+per programme. `organization.csv` and `project.csv` are joined on
+`organization.projectID = project.id`. Separator `;`.
 
-- Fields: `organisationID`, `name`, description from the `objective` of the
-  organisation's projects, skills from `keywords`, region from `city` and
-  `country`, `organizationURL`, latest `contentUpdateDate`.
-- Filter: `activityType = PRC` (private company) or `SME = true`.
-- Cleaning: read ids as text, merge the three programmes by `organisationID`,
-  limit the description length. Drop street, postcode, geolocation, contact form,
-  VAT number.
+- Filter: SME in at least one participation **and** `activityType = PRC`
+  (private company): 23,075 organisations.
+- Description: the `objective` of the organisation's projects, limited to 2,000
+  characters. Industry and skills come from `euroSciVoc.csv`.
+- FP7 only enriches organisations found in the other programmes (it has no SME
+  flag and no keywords).
+- About 1.5% of the `project.csv` rows are malformed and skipped.
 
 ## Y Combinator
 
-Download: `yc-oss.github.io/api/companies/all.json` (static JSON).
+Download: `yc-oss.github.io/api/companies/all.json` (static JSON, unofficial).
 
-- Fields: `id`, `name`, `long_description`, `industry`, `tags`,
-  `all_locations`, `url`.
-- Filter: status Active or Public, with a description.
-- Cleaning: no update date, so the ingest date is used.
-
-## Synthetic LinkedIn profiles
-
-Dataset `ilsilfverskiold/linkedin_profiles_synthetic` on Hugging Face.
-
-- Fields: row index, `FirstName` and `LastName`, `About Me`, `Skills`,
-  `Location`.
-- Cleaning: request only these columns (never the embedding columns), split
-  `Skills` on `;`, normalise locations (the same city appears with several
-  spellings).
+- Filter: status Active or Public, with a name and a `long_description`:
+  4,184 companies.
+- The source has no update date, so only the content hash decides whether a
+  profile changed.
 
 ## Resume Atlas
 
 Dataset `ahmedheakl/resume-atlas` on Hugging Face, file `train.csv`.
 
-- Fields: row index, generated name (e.g. `Accountant #1234`), `Text` as
-  description, `Category` as industry. No region or link.
+- 13,389 rows (`Category`, `Text`) become 12,078 profiles after cleaning and
+  removing identical texts.
+- Phone numbers, links and email-like words are removed. Name is
+  `<Category> #<row number>`, industry is the category. No region or skills.
 
 ## Hacker News
 
-History: dataset `dansbecker/hackernews_hiring_posts` on Hugging Face. New
-posts: Algolia API (`hn.algolia.com/api/v1`, no key), filtered by `created_at_i`.
-Threads: "Who is hiring", "Who wants to be hired", "Freelancer? Seeking
-freelancer?".
+Source: Algolia API (`hn.algolia.com/api/v1`, no key) for the threads of the
+account `whoishiring`. The Parquet history dataset is not used: one code path
+serves both history and new posts, ids are the same, and there is no dataset
+licence to worry about.
 
-- Fields: Algolia `objectID`, company name (hiring posts) or generated label,
-  cleaned text, `Location` and `Technologies` lines when present, link to the
-  monthly thread. Hiring posts also fill `needs`.
-- Cleaning: keep only top-level comments, remove HTML, links and emails, keep one
-  profile per person and per company (latest post).
+- "Who is hiring" posts become `sme` profiles. `source_id` is
+  `company:<slug>`, the name is the first segment before `|`, `needs` is the
+  second segment.
+- "Who wants to be hired" posts become `freelancer` profiles. `source_id` is
+  `person:<sha256(username)[:16]>`, the name is `Freelancer #xxxxxx`, region
+  comes from the `Location:` line and skills from the `Technologies:` line.
+- The third thread ("Freelancer? Seeking freelancer?") is skipped.
+- Only top-level comments. One profile per company or person (the latest post).
+- Partial sync reads the threads of the 35 days before the last sync and only
+  comments newer than it.
+
+## Sync
+
+Every source goes through the same load step: `INSERT ... ON CONFLICT (source,
+source_id) DO UPDATE`, and a `content_hash` decides whether a profile is
+rewritten. The first sync of a source is full; later ones are partial (`since`),
+unless `full` is requested. Every run is logged in `sync_runs`.
+
+Syncs run as Celery jobs on the `etl` queue: started by hand
+(`python -m aggregator.enqueue <source> [full]`) or by Celery Beat (a partial
+sync of every source daily at 03:00 UTC).
+
+Measured: Hacker News first import about 10 minutes, full re-sync about 11.5
+minutes, partial sync 2 to 5 seconds. A partial sync of the other sources takes
+a few seconds.
 
 ## Privacy
 
-Companies, anonymous profiles, and profiles labelled synthetic by the dataset
-author. No names, usernames or contact details of real individuals are stored.
-Anonymous profiles get a generated `name` and an anonymous flag; the UI shows
-"—" for missing fields.
+Only public data. No usernames and no contact details (phone numbers, emails,
+links) are stored: they are removed with regular expressions. Anonymous profiles
+get a generated `name` and `attributes.anonymous = true`.
+
+Known limits: the free text of Resume Atlas and Hacker News posts can still
+contain a person's name; the Hacker News `source_id` is a hash of the username,
+which is pseudonymisation and not anonymisation. The UI does not show the raw
+text of anonymous profiles.
 
