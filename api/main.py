@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException, Query
 
 from api import repository
@@ -16,13 +18,16 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-# Returns one page of profile cards (pagination only, filters come later)
+# Returns one page of profile cards, optionally filtered by type, source and industry
 @app.get("/profiles", response_model=ProfilePage)
 def list_profiles(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    profile_type: Literal["sme", "young_entrepreneur", "freelancer"] | None = None,
+    source: str | None = None,
+    industry: str | None = None,
 ):
-    items, total = repository.list_profiles(page, page_size)
+    items, total = repository.list_profiles(page, page_size, profile_type, source, industry)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 

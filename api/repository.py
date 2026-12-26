@@ -20,20 +20,46 @@ def get_profile(profile_id: int) -> dict | None:
         return conn.execute(query, (profile_id,)).fetchone()
 
 
+# Builds the WHERE part of a query from the filters that were given
+# Only fixed SQL text is added here, the values travel separately as parameters
+def build_where(profile_type: str | None, source: str | None, industry: str | None) -> tuple[str, list]:
+    conditions = []
+    params = []
+    if profile_type:
+        conditions.append("profile_type = %s")
+        params.append(profile_type)
+    if source:
+        conditions.append("source = %s")
+        params.append(source)
+    if industry:
+        conditions.append("industry = %s")
+        params.append(industry)
+    where = "WHERE " + " AND ".join(conditions) if conditions else ""
+    return where, params
 
-# Returns one page of profile cards and the total number of profiles
+
+# Returns one page of profile cards that match the filters, and how many profiles match in total
 # The snippet is the first 200 characters of the description, NULL for anonymous profiles
-def list_profiles(page: int, page_size: int) -> tuple[list[dict], int]:
-    query = """
+def list_profiles(
+    page: int,
+    page_size: int,
+    profile_type: str | None = None,
+    source: str | None = None,
+    industry: str | None = None,
+) -> tuple[list[dict], int]:
+    where, params = build_where(profile_type, source, industry)
+    query = f"""
         SELECT id, source, profile_type, name, industry, region, skills,
                CASE WHEN COALESCE((attributes->>'anonymous')::boolean, false)
                     THEN NULL ELSE left(description, 200) END AS snippet,
                COALESCE((attributes->>'anonymous')::boolean, false) AS anonymous
         FROM profiles
+        {where}
         ORDER BY id
         LIMIT %s OFFSET %s
     """
+    count_query = f"SELECT count(*) AS n FROM profiles {where}"
     with connect() as conn:
-        items = conn.execute(query, (page_size, (page - 1) * page_size)).fetchall()
-        total = conn.execute("SELECT count(*) AS n FROM profiles").fetchone()["n"]
+        items = conn.execute(query, params + [page_size, (page - 1) * page_size]).fetchall()
+        total = conn.execute(count_query, params).fetchone()["n"]
     return items, total
