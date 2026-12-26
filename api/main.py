@@ -18,7 +18,8 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-# Returns one page of profile cards, optionally filtered by type, source and industry
+# Returns one page of profile cards, optionally filtered
+# region matches a part of the text, skill matches one skill of the profile
 @app.get("/profiles", response_model=ProfilePage)
 def list_profiles(
     page: int = Query(1, ge=1),
@@ -26,8 +27,12 @@ def list_profiles(
     profile_type: Literal["sme", "young_entrepreneur", "freelancer"] | None = None,
     source: str | None = None,
     industry: str | None = None,
+    region: str | None = None,
+    skill: str | None = None,
 ):
-    items, total = repository.list_profiles(page, page_size, profile_type, source, industry)
+    items, total = repository.list_profiles(
+        page, page_size, profile_type, source, industry, region, skill
+    )
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 

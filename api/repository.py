@@ -22,7 +22,13 @@ def get_profile(profile_id: int) -> dict | None:
 
 # Builds the WHERE part of a query from the filters that were given
 # Only fixed SQL text is added here, the values travel separately as parameters
-def build_where(profile_type: str | None, source: str | None, industry: str | None) -> tuple[str, list]:
+def build_where(
+    profile_type: str | None,
+    source: str | None,
+    industry: str | None,
+    region: str | None,
+    skill: str | None,
+) -> tuple[str, list]:
     conditions = []
     params = []
     if profile_type:
@@ -34,6 +40,14 @@ def build_where(profile_type: str | None, source: str | None, industry: str | No
     if industry:
         conditions.append("industry = %s")
         params.append(industry)
+    if region:
+        conditions.append("region ILIKE %s")
+        params.append(f"%{region}%")
+    if skill:
+        conditions.append(
+            "EXISTS (SELECT 1 FROM unnest(skills) AS s(skill) WHERE lower(s.skill) = lower(%s))"
+        )
+        params.append(skill)
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     return where, params
 
@@ -46,8 +60,10 @@ def list_profiles(
     profile_type: str | None = None,
     source: str | None = None,
     industry: str | None = None,
+    region: str | None = None,
+    skill: str | None = None,
 ) -> tuple[list[dict], int]:
-    where, params = build_where(profile_type, source, industry)
+    where, params = build_where(profile_type, source, industry, region, skill)
     query = f"""
         SELECT id, source, profile_type, name, industry, region, skills,
                CASE WHEN COALESCE((attributes->>'anonymous')::boolean, false)
