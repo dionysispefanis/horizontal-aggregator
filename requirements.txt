@@ -4,3 +4,4 @@ python-dotenv==1.2.4
 celery[redis]==5.7.0
 fastapi==0.168.1
 uvicorn==0.57.0
+flower==2.2.0

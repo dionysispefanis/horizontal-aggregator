@@ -47,7 +47,24 @@ services:
 
   worker-etl:
     <<: *python-service
-    command: celery -A aggregator.celery_app worker -Q etl --concurrency=2 --loglevel=info
+    command: celery -A aggregator.celery_app worker -Q etl --concurrency=2 --loglevel=info -E
+
+  # ML worker: runs one job at a time because Spark jobs are heavy
+  worker-ml:
+    <<: *python-service
+    command: celery -A aggregator.celery_app worker -Q ml --concurrency=1 --loglevel=info -E
+
+  # Beat: puts scheduled tasks on the queue 
+  beat:
+    <<: *python-service
+    command: celery -A aggregator.celery_app beat --loglevel=info
+
+  # Flower: web page to watch workers, queues and tasks
+  flower:
+    <<: *python-service
+    command: celery -A aggregator.celery_app flower --port=5555
+    ports:
+      - "127.0.0.1:5555:5555"
 
 volumes:
   db_data:

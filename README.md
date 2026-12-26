@@ -19,4 +19,30 @@ docker compose up -d
 docker compose ps
 ```
 
-If port 5432 is not available, set `POSTGRES_PORT=5433` in `.env`.
+## Services
+
+| Service | Purpose |
+|---|---|
+| `db` | PostgreSQL + pgvector |
+| `redis` | Celery broker |
+| `worker-etl` | Source syncs (queue `etl`) |
+| `worker-ml` | ML jobs (queue `ml`) |
+| `beat` | Scheduled jobs |
+| `flower` | Monitoring: http://localhost:5555 |
+
+## Ports
+
+- Database from the host: `localhost:5433` (`POSTGRES_PORT` in `.env`)
+- Database from containers: `db:5432`
+- Redis: `redis:6379` (containers only)
+
+Published ports are bound to `127.0.0.1`.
+
+## Run a sync
+
+```
+docker compose run --rm --no-deps worker-etl python -m aggregator.enqueue yc
+docker compose run --rm --no-deps worker-etl python -m aggregator.enqueue hn full
+```
+
+Sources: `cordis`, `yc`, `resume_atlas`, `hn`. Runs are logged in `sync_runs`.
