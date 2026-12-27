@@ -1,28 +1,113 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { listProfiles } from "../api";
+import { getFilters, listProfiles } from "../api";
 import { TYPE_LABELS } from "../types";
-import type { ProfilePage } from "../types";
+import type { Filters, ProfilePage } from "../types";
 
 const PAGE_SIZE = 20;
 
-// Search page: search box, results list and pagination.
-// The search text and the page number live in the URL (?q=...&page=2),
+// The search fields that are kept in the URL (?q=...&region=...)
+const FIELDS = [
+  "q",
+  "profile_type",
+  "source",
+  "industry",
+  "region",
+  "skill",
+  "sort",
+] as const;
+type Field = (typeof FIELDS)[number];
+type FormValues = Record<Field, string>;
+
+const EMPTY_FORM: FormValues = {
+  q: "",
+  profile_type: "",
+  source: "",
+  industry: "",
+  region: "",
+  skill: "",
+  sort: "",
+};
+
+interface Option {
+  value: string;
+  label: string;
+}
+
+// Sort choices accepted by the API (empty = default order)
+const SORT_CHOICES: Option[] = [
+  { value: "", label: "Default" },
+  { value: "name", label: "Name (A–Z)" },
+  { value: "recent", label: "Recently updated" },
+];
+
+// Reads the search fields from the URL parameters
+function readValues(params: URLSearchParams): FormValues {
+  const values = { ...EMPTY_FORM };
+  for (const field of FIELDS) {
+    values[field] = params.get(field) ?? "";
+  }
+  return values;
+}
+
+// A labelled dropdown
+function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: Option[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="field">
+      {label}
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+// Search page: search box, filters, results list and pagination.
+// Everything the user chose lives in the URL (?q=...&page=2),
 // so the Back button and shared links restore the same results.
 export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const q = searchParams.get("q") ?? "";
+  const queryString = searchParams.toString();
+  const applied = readValues(searchParams);
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-  const [text, setText] = useState(q);
+  const [form, setForm] = useState<FormValues>(() => readValues(searchParams));
+  const [filters, setFilters] = useState<Filters | null>(null);
   const [data, setData] = useState<ProfilePage | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Loads one page of results whenever the search text or the page changes
+  // Loads the values for the dropdowns once
+  useEffect(() => {
+    getFilters()
+      .then(setFilters)
+      .catch(() => setFilters(null));
+  }, []);
+
+  // Loads one page of results whenever anything in the URL changes
   useEffect(() => {
     let cancelled = false;
-    listProfiles({ q, page, page_size: PAGE_SIZE })
+    const params = new URLSearchParams(queryString);
+    const pageNumber = Math.max(1, Number(params.get("page")) || 1);
+    listProfiles({
+      ...readValues(params),
+      page: pageNumber,
+      page_size: PAGE_SIZE,
+    })
       .then((result) => {
         if (!cancelled) {
           setData(result);
@@ -35,22 +120,59 @@ export default function SearchPage() {
     return () => {
       cancelled = true;
     };
-  }, [q, page]);
+  }, [queryString]);
 
-  // Starts a new search from the first page
+  // Changes one field of the form
+  function setField(field: Field, value: string) {
+    setForm((previous) => ({ ...previous, [field]: value }));
+  }
+
+  // Starts a new search from the first page, keeping only the non-empty fields
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = text.trim();
-    setSearchParams(trimmed ? { q: trimmed } : {});
+    const params: Record<string, string> = {};
+    for (const field of FIELDS) {
+      const value = form[field].trim();
+      if (value) params[field] = value;
+    }
+    setSearchParams(params);
+  }
+
+  // Empties the form and shows all profiles again
+  function handleClear() {
+    setForm(EMPTY_FORM);
+    setSearchParams({});
   }
 
   // Moves to another page of the same search
   function goToPage(newPage: number) {
-    const params: Record<string, string> = { page: String(newPage) };
-    if (q) params.q = q;
+    const params = new URLSearchParams(searchParams);
+    params.set("page", String(newPage));
     setSearchParams(params);
     window.scrollTo(0, 0);
   }
+
+  const typeOptions: Option[] = [
+    { value: "", label: "All types" },
+    ...(filters?.profile_types ?? []).map((type) => ({
+      value: type,
+      label: TYPE_LABELS[type] ?? type,
+    })),
+  ];
+  const sourceOptions: Option[] = [
+    { value: "", label: "All sources" },
+    ...(filters?.sources ?? []).map((source) => ({
+      value: source,
+      label: source,
+    })),
+  ];
+  const industryOptions: Option[] = [
+    { value: "", label: "All industries" },
+    ...(filters?.industries ?? []).map((industry) => ({
+      value: industry,
+      label: industry,
+    })),
+  ];
 
   const totalPages = data
     ? Math.max(1, Math.ceil(data.total / data.page_size))
@@ -64,14 +186,65 @@ export default function SearchPage() {
       </p>
 
       <form onSubmit={handleSubmit} className="search-form">
-        <input
-          type="search"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Search by name, keyword, service or skill"
-          minLength={2}
-        />
-        <button type="submit">Search</button>
+        <div className="search-row">
+          <input
+            type="search"
+            value={form.q}
+            onChange={(event) => setField("q", event.target.value)}
+            placeholder="Search by name, keyword, service or skill"
+            minLength={2}
+          />
+          <button type="submit">Search</button>
+        </div>
+
+        <div className="filters">
+          <SelectField
+            label="Profile type"
+            value={form.profile_type}
+            options={typeOptions}
+            onChange={(value) => setField("profile_type", value)}
+          />
+          <SelectField
+            label="Source"
+            value={form.source}
+            options={sourceOptions}
+            onChange={(value) => setField("source", value)}
+          />
+          <SelectField
+            label="Industry"
+            value={form.industry}
+            options={industryOptions}
+            onChange={(value) => setField("industry", value)}
+          />
+          <label className="field">
+            Region
+            <input
+              type="text"
+              value={form.region}
+              onChange={(event) => setField("region", event.target.value)}
+              placeholder="e.g. Berlin"
+            />
+          </label>
+          <label className="field">
+            Skill
+            <input
+              type="text"
+              value={form.skill}
+              onChange={(event) => setField("skill", event.target.value)}
+              placeholder="e.g. Python"
+            />
+          </label>
+          <SelectField
+            label="Sort by"
+            value={form.sort}
+            options={SORT_CHOICES}
+            onChange={(value) => setField("sort", value)}
+          />
+        </div>
+
+        <button type="button" className="secondary" onClick={handleClear}>
+          Clear filters
+        </button>
       </form>
 
       {error && <p className="error">Could not load profiles: {error}</p>}
@@ -81,7 +254,7 @@ export default function SearchPage() {
         <>
           <p className="total">
             {data.total.toLocaleString()} profiles found
-            {q ? ` for “${q}”` : ""}
+            {applied.q ? ` for “${applied.q}”` : ""}
           </p>
 
           <ul className="results">
