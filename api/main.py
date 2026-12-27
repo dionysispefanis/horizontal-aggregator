@@ -1,11 +1,21 @@
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 
 from api import repository
 from api.schemas import FiltersResponse, ProfileDetail, ProfilePage
 
 app = FastAPI(title="Horizontal Aggregator API")
+
+# Lets the React dev server (Vite, port 5173) call this API from the browser.
+# Only these origins and only GET requests are allowed.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
 
 
 # Simple liveness check
@@ -40,7 +50,11 @@ def get_filters():
 
 
 # Returns one profile, or 404 if the id does not exist
-@app.get("/profiles/{profile_id}", response_model=ProfileDetail)
+@app.get(
+    "/profiles/{profile_id}",
+    response_model=ProfileDetail,
+    responses={404: {"description": "Profile not found"}},
+)
 def get_profile(profile_id: int):
     profile = repository.get_profile(profile_id)
     if profile is None:
