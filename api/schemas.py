@@ -3,8 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 
-# One profile as returned by GET /profiles/{id}
-# For anonymous profiles the description is None, so the raw text is never shown
+# Full profile as returned by GET /profiles/{id}
 class ProfileDetail(BaseModel):
     id: int
     source: str
@@ -24,8 +23,8 @@ class ProfileDetail(BaseModel):
     cluster_id: int | None
     cluster_label: str | None
 
-# One profile in a list (a card): short fields only, no full description
-# The snippet is the start of the description, and None for anonymous profiles
+
+# Short profile used in the results list of GET /profiles
 class ProfileSummary(BaseModel):
     id: int
     source: str
@@ -38,9 +37,16 @@ class ProfileSummary(BaseModel):
     anonymous: bool
 
 
-# One page of results, with the total number of profiles for the pager
+# One page of results plus the total number of matches
 class ProfilePage(BaseModel):
     items: list[ProfileSummary]
     total: int
     page: int
     page_size: int
+
+
+# Values the UI can offer in its filter dropdowns (GET /filters)
+class FiltersResponse(BaseModel):
+    profile_types: list[str]
+    sources: list[str]
+    industries: list[str]

@@ -1,25 +1,30 @@
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 
 from api import repository
-from api.schemas import ProfileDetail, ProfilePage
+from api.schemas import FiltersResponse, ProfileDetail, ProfilePage
 
-# The API application. The title and description appear on the Swagger page
-app = FastAPI(
-    title="Horizontal Aggregator API",
-    description="Search and explore profiles of SMEs, young entrepreneurs and freelancers",
+app = FastAPI(title="Horizontal Aggregator API")
+
+# Lets the React dev server (Vite, port 5173) call this API from the browser.
+# Only these origins and only GET requests are allowed.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
 )
 
 
-# Health check: lets us see that the API is running
+# Simple liveness check
 @app.get("/health")
-def health() -> dict:
+def health():
     return {"status": "ok"}
 
 
-# Returns one page of profile cards, optionally filtered
-# region matches a part of the text, skill matches one skill of the profile
+# Lists profiles with pagination, filters, free-text search and sorting
 @app.get("/profiles", response_model=ProfilePage)
 def list_profiles(
     page: int = Query(1, ge=1),
@@ -29,15 +34,27 @@ def list_profiles(
     industry: str | None = None,
     region: str | None = None,
     skill: str | None = None,
+    q: str | None = Query(None, min_length=2, max_length=100),
+    sort: Literal["id", "name", "recent"] = "id",
 ):
     items, total = repository.list_profiles(
-        page, page_size, profile_type, source, industry, region, skill
+        page, page_size, profile_type, source, industry, region, skill, q, sort
     )
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
-# Returns one profile by id, or 404 if it does not exist
-@app.get("/profiles/{profile_id}", response_model=ProfileDetail)
+# Values for the filter dropdowns of the UI
+@app.get("/filters", response_model=FiltersResponse)
+def get_filters():
+    return repository.get_filters()
+
+
+# Returns one profile, or 404 if the id does not exist
+@app.get(
+    "/profiles/{profile_id}",
+    response_model=ProfileDetail,
+    responses={404: {"description": "Profile not found"}},
+)
 def get_profile(profile_id: int):
     profile = repository.get_profile(profile_id)
     if profile is None:
