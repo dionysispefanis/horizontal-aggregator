@@ -1,0 +1,22 @@
+# Image for the ML worker only: Python, Java and PySpark
+FROM python:3.11-slim-trixie
+
+# Print logs immediately, do not buffer them
+ENV PYTHONUNBUFFERED=1
+
+# Spark needs Java; procps provides "ps", used by Spark start scripts
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openjdk-21-jre-headless procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# JDBC driver: lets Spark read from and write to PostgreSQL
+ADD https://jdbc.postgresql.org/download/postgresql-42.7.15.jar /opt/jars/postgresql.jar
+
+WORKDIR /app
+
+# Install dependencies first, so this layer is cached
+COPY requirements.txt requirements-ml.txt ./
+RUN pip install --no-cache-dir -r requirements-ml.txt
+
+# Copy the application code
+COPY aggregator/ aggregator/

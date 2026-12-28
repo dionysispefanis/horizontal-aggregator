@@ -1,0 +1,4 @@
+# Extra packages for the ML worker only
+-r requirements.txt
+pyspark==4.1.4
+numpy==2.4.6

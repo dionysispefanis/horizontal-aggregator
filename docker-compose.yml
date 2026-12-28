@@ -49,9 +49,12 @@ services:
     <<: *python-service
     command: celery -A aggregator.celery_app worker -Q etl --concurrency=2 --loglevel=info -E
 
-  # ML worker: runs one job at a time because Spark jobs are heavy
+    # ML worker: runs one job at a time because Spark jobs are heavy
   worker-ml:
     <<: *python-service
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
     command: celery -A aggregator.celery_app worker -Q ml --concurrency=1 --loglevel=info -E
 
   # Beat: puts scheduled tasks on the queue 
