@@ -13,8 +13,8 @@ VOCAB_SIZE = 50_000
 # A word counts only if at least this many profiles use it
 MIN_PROFILES = 5
 
-# Learns the vocabulary and the word weights from all profiles - tft idf
-def fit_vectors(word: DataFrame) -> PipelineModel:
+# Learns the vocabulary and the word weights from all profiles - tf idf
+def fit_vectors(words: DataFrame) -> PipelineModel:
     counter = CountVectorizer(
         inputCol="words", outputCol="tf", vocabSize=VOCAB_SIZE, minDF=MIN_PROFILES
     )
