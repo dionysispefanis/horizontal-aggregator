@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getProfile } from "../api";
+import { getProfile, getSimilar } from "../api";
 import { TYPE_LABELS } from "../types";
-import type { ProfileDetail } from "../types";
+import type { ProfileDetail, SimilarProfile } from "../types";
 
 // Shows a titled list of tags (skills, services, needs); nothing if the list is empty
 function TagList({ title, items }: { title: string; items: string[] }) {
@@ -19,24 +19,39 @@ function TagList({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-// Page with the full details of one profile
-export default function ProfileDetailsPage() {
-  const { id } = useParams();
+// Loads and shows one profile with its similar profiles.
+// The page below gives it a new key for every id, so opening another
+// profile starts from a clean state.
+function ProfileDetails({ id }: { id: number }) {
   const [profile, setProfile] = useState<ProfileDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [similar, setSimilar] = useState<SimilarProfile[] | null>(null);
+  const [similarError, setSimilarError] = useState<string | null>(null);
 
-  // Loads the profile whenever the id in the URL changes
+  // Loads the profile
   useEffect(() => {
     let cancelled = false;
-    getProfile(Number(id))
+    getProfile(id)
       .then((result) => {
-        if (!cancelled) {
-          setProfile(result);
-          setError(null);
-        }
+        if (!cancelled) setProfile(result);
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Loads the similar profiles (empty until the ML job has run)
+  useEffect(() => {
+    let cancelled = false;
+    getSimilar(id)
+      .then((result) => {
+        if (!cancelled) setSimilar(result);
+      })
+      .catch((err: Error) => {
+        if (!cancelled) setSimilarError(err.message);
       });
     return () => {
       cancelled = true;
@@ -127,10 +142,45 @@ export default function ProfileDetailsPage() {
         </p>
       )}
 
+      <section>
+        <h3>Similar profiles</h3>
+        {similarError && <p className="error">{similarError}</p>}
+        {!similar && !similarError && <p>Loading…</p>}
+        {similar && similar.length === 0 && (
+          <p className="muted">
+            No similar profiles yet. They appear after the ML job has run.
+          </p>
+        )}
+        {similar && similar.length > 0 && (
+          <ul className="similar">
+            {similar.map((item) => (
+              <li key={item.id} className="card">
+                <div className="card-header">
+                  <h4>
+                    <Link to={`/profiles/${item.id}`}>{item.name}</Link>
+                  </h4>
+                  <span className="score">{Math.round(item.score * 100)}% similar</span>
+                </div>
+                <p className="meta">
+                  {TYPE_LABELS[item.profile_type] ?? item.profile_type} · {item.source}
+                  {item.region ? ` · ${item.region}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <section className="placeholder">
-        <h3>Similar profiles and potential partners</h3>
-        <p>They will appear here once the ML results are ready.</p>
+        <h3>Potential partners</h3>
+        <p>Suggested partners will appear here once matchmaking is available.</p>
       </section>
     </main>
   );
+}
+
+// Page with the full details of one profile
+export default function ProfileDetailsPage() {
+  const { id } = useParams();
+  return <ProfileDetails key={id} id={Number(id)} />;
 }

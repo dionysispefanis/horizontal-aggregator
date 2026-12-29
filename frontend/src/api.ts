@@ -1,4 +1,10 @@
-import type { Filters, ProfileDetail, ProfilePage } from "./types";
+import type {
+  Filters,
+  ProfileDetail,
+  ProfilePage,
+  SimilarProfile,
+  Stats,
+} from "./types";
 
 // Base URL of the FastAPI server (can be changed with VITE_API_URL in a .env file)
 const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
@@ -43,9 +49,28 @@ export async function getProfile(id: number): Promise<ProfileDetail> {
   return response.json();
 }
 
+// Calls GET /profiles/{id}/similar and returns the list of similar profiles
+export async function getSimilar(id: number): Promise<SimilarProfile[]> {
+  const response = await fetch(`${API_URL}/profiles/${id}/similar`);
+  if (!response.ok) {
+    throw new Error(`API error ${response.status}`);
+  }
+  const data = await response.json();
+  return data.items;
+}
+
 // Calls GET /filters (values for the filter dropdowns)
 export async function getFilters(): Promise<Filters> {
   const response = await fetch(`${API_URL}/filters`);
+  if (!response.ok) {
+    throw new Error(`API error ${response.status}`);
+  }
+  return response.json();
+}
+
+// Calls GET /stats (numbers for the Analytics page)
+export async function getStats(): Promise<Stats> {
+  const response = await fetch(`${API_URL}/stats`);
   if (!response.ok) {
     throw new Error(`API error ${response.status}`);
   }

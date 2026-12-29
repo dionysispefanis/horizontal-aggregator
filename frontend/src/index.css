@@ -224,3 +224,79 @@ h1 {
   background: #fff;
   border: 1px solid #c4ccd6;
 }
+
+.topnav {
+  display: flex;
+  gap: 20px;
+  padding: 12px 24px;
+  background: #fff;
+  border-bottom: 1px solid #e1e5ea;
+}
+
+.topnav a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.muted {
+  color: #5f6c7b;
+}
+
+.similar {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.similar h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.similar .meta {
+  margin-bottom: 0;
+}
+
+.score {
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: #1a7f4b;
+}
+
+.chart {
+  margin-top: 24px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 240px) 1fr 80px;
+  gap: 12px;
+  align-items: center;
+  margin: 6px 0;
+  font-size: 0.9rem;
+}
+
+.bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-track {
+  height: 14px;
+  overflow: hidden;
+  background: #e8edf5;
+  border-radius: 4px;
+}
+
+.bar-fill {
+  height: 100%;
+  background: #2457c5;
+}
+
+.bar-count {
+  text-align: right;
+  color: #5f6c7b;
+}

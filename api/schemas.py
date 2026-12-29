@@ -50,3 +50,28 @@ class FiltersResponse(BaseModel):
     profile_types: list[str]
     sources: list[str]
     industries: list[str]
+
+
+# A short profile plus its similarity score (0 to 1, higher = more similar)
+class SimilarProfile(ProfileSummary):
+    score: float
+
+
+# Response of GET /profiles/{id}/similar
+class SimilarResponse(BaseModel):
+    items: list[SimilarProfile]
+
+
+# One bar of an analytics chart: a label and how many profiles it has
+class CountItem(BaseModel):
+    label: str
+    count: int
+
+
+# Response of GET /stats (numbers for the Analytics page)
+class StatsResponse(BaseModel):
+    total: int
+    by_source: list[CountItem]
+    by_type: list[CountItem]
+    by_industry: list[CountItem]
+    by_region: list[CountItem]

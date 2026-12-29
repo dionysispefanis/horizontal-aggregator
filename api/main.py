@@ -4,7 +4,13 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from api import repository
-from api.schemas import FiltersResponse, ProfileDetail, ProfilePage
+from api.schemas import (
+    FiltersResponse,
+    ProfileDetail,
+    ProfilePage,
+    SimilarResponse,
+    StatsResponse,
+)
 
 app = FastAPI(title="Horizontal Aggregator API")
 
@@ -49,6 +55,12 @@ def get_filters():
     return repository.get_filters()
 
 
+# Numbers for the Analytics page
+@app.get("/stats", response_model=StatsResponse)
+def get_stats():
+    return repository.get_stats()
+
+
 # Returns one profile, or 404 if the id does not exist
 @app.get(
     "/profiles/{profile_id}",
@@ -60,3 +72,16 @@ def get_profile(profile_id: int):
     if profile is None:
         raise HTTPException(status_code=404, detail="Profile not found")
     return profile
+
+
+# Returns up to 10 profiles similar to the given one (empty list if the
+# ML job has not produced results for it), or 404 if the id does not exist
+@app.get(
+    "/profiles/{profile_id}/similar",
+    response_model=SimilarResponse,
+    responses={404: {"description": "Profile not found"}},
+)
+def get_similar_profiles(profile_id: int):
+    if repository.get_profile(profile_id) is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    return {"items": repository.get_similar(profile_id)}

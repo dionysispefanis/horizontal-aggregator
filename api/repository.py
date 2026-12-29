@@ -36,6 +36,26 @@ def get_profile(profile_id: int) -> dict | None:
         return conn.execute(query, (profile_id,)).fetchone()
 
 
+# Returns the profiles most similar to the given one (from the ML table
+# similar_profiles), best first. Anonymous profiles get no snippet.
+def get_similar(profile_id: int, limit: int = 10) -> list[dict]:
+    query = """
+        SELECT p.id, p.source, p.profile_type, p.name, p.industry, p.region,
+               p.skills,
+               CASE WHEN COALESCE((p.attributes->>'anonymous')::boolean, false)
+                    THEN NULL ELSE left(p.description, 200) END AS snippet,
+               COALESCE((p.attributes->>'anonymous')::boolean, false) AS anonymous,
+               s.score
+        FROM similar_profiles s
+        JOIN profiles p ON p.id = s.similar_id
+        WHERE s.profile_id = %s
+        ORDER BY s.score DESC, p.id
+        LIMIT %s
+    """
+    with connect() as conn:
+        return conn.execute(query, (profile_id, limit)).fetchall()
+
+
 # Builds the WHERE clause and its parameters from the optional filters.
 # Only fixed SQL fragments go into the text; user values go into params (%s).
 def build_where(profile_type, source, industry, region, skill, q) -> tuple[str, list]:
@@ -124,4 +144,48 @@ def get_filters() -> dict:
         "profile_types": [r["profile_type"] for r in types],
         "sources": [r["source"] for r in sources],
         "industries": [r["industry"] for r in industries],
+    }
+
+
+# Runs a "label + number of profiles" query and returns it as a list of
+# {"label": ..., "count": ...}. The query must give the columns label and n.
+def count_by(conn, query: str) -> list[dict]:
+    return [{"label": r["label"], "count": r["n"]} for r in conn.execute(query).fetchall()]
+
+
+# Returns the numbers for the Analytics page: the total and the number of
+# profiles per source, type, industry (top 10) and region (top 10).
+# Regions are free text in the sources, so the same place can appear
+# written in several ways.
+def get_stats() -> dict:
+    with connect() as conn:
+        total = conn.execute("SELECT count(*) AS n FROM profiles").fetchone()["n"]
+        by_source = count_by(
+            conn,
+            "SELECT source AS label, count(*) AS n FROM profiles "
+            "GROUP BY source ORDER BY n DESC, label",
+        )
+        by_type = count_by(
+            conn,
+            "SELECT profile_type AS label, count(*) AS n FROM profiles "
+            "GROUP BY profile_type ORDER BY n DESC, label",
+        )
+        by_industry = count_by(
+            conn,
+            "SELECT industry AS label, count(*) AS n FROM profiles "
+            "WHERE industry IS NOT NULL AND industry <> '' "
+            "GROUP BY industry ORDER BY n DESC, label LIMIT 10",
+        )
+        by_region = count_by(
+            conn,
+            "SELECT region AS label, count(*) AS n FROM profiles "
+            "WHERE region IS NOT NULL AND region <> '' "
+            "GROUP BY region ORDER BY n DESC, label LIMIT 10",
+        )
+    return {
+        "total": total,
+        "by_source": by_source,
+        "by_type": by_type,
+        "by_industry": by_industry,
+        "by_region": by_region,
     }

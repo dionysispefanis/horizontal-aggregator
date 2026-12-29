@@ -47,6 +47,26 @@ export interface Filters {
   industries: string[];
 }
 
+// A short profile plus its similarity score from 0 to 1 (GET /profiles/{id}/similar)
+export interface SimilarProfile extends ProfileSummary {
+  score: number;
+}
+
+// One bar of an analytics chart
+export interface CountItem {
+  label: string;
+  count: number;
+}
+
+// Numbers for the Analytics page (GET /stats)
+export interface Stats {
+  total: number;
+  by_source: CountItem[];
+  by_type: CountItem[];
+  by_industry: CountItem[];
+  by_region: CountItem[];
+}
+
 // Human-readable names for the profile types
 export const TYPE_LABELS: Record<string, string> = {
   sme: "SME",
