@@ -88,8 +88,20 @@ export default function SearchPage() {
 
   const [form, setForm] = useState<FormValues>(() => readValues(searchParams));
   const [filters, setFilters] = useState<Filters | null>(null);
-  const [data, setData] = useState<ProfilePage | null>(null);
-  const [error, setError] = useState<string | null>(null);
+
+  // The last result and the last error, each stored together with the URL
+  // query it belongs to. Comparing that query with the current one tells us
+  // if we are still waiting for an answer, without extra "loading" state.
+  const [loaded, setLoaded] = useState<{ key: string; page: ProfilePage } | null>(
+    null,
+  );
+  const [failed, setFailed] = useState<{ key: string; message: string } | null>(
+    null,
+  );
+
+  const data = loaded?.page ?? null;
+  const error = failed?.key === queryString ? failed.message : null;
+  const loading = loaded?.key !== queryString && error === null;
 
   // Loads the values for the dropdowns once
   useEffect(() => {
@@ -109,13 +121,10 @@ export default function SearchPage() {
       page_size: PAGE_SIZE,
     })
       .then((result) => {
-        if (!cancelled) {
-          setData(result);
-          setError(null);
-        }
+        if (!cancelled) setLoaded({ key: queryString, page: result });
       })
       .catch((err: Error) => {
-        if (!cancelled) setError(err.message);
+        if (!cancelled) setFailed({ key: queryString, message: err.message });
       });
     return () => {
       cancelled = true;
@@ -178,6 +187,10 @@ export default function SearchPage() {
     ? Math.max(1, Math.ceil(data.total / data.page_size))
     : 1;
 
+  // Position of the first and last result on the current page (e.g. 21–40)
+  const firstShown = data ? (data.page - 1) * data.page_size + 1 : 0;
+  const lastShown = data ? firstShown + data.items.length - 1 : 0;
+
   return (
     <main className="container">
       <h1>Horizontal Aggregator</h1>
@@ -192,6 +205,7 @@ export default function SearchPage() {
             value={form.q}
             onChange={(event) => setField("q", event.target.value)}
             placeholder="Search by name, keyword, service or skill"
+            aria-label="Search profiles"
             minLength={2}
           />
           <button type="submit">Search</button>
@@ -255,28 +269,50 @@ export default function SearchPage() {
           <p className="total">
             {data.total.toLocaleString()} profiles found
             {applied.q ? ` for “${applied.q}”` : ""}
+            {data.total > 0 && (
+              <span className="muted">
+                {" "}
+                · showing {firstShown.toLocaleString()}–
+                {lastShown.toLocaleString()}
+              </span>
+            )}
           </p>
 
-          <ul className="results">
+          {data.total === 0 && (
+            <p className="empty">
+              No profiles match your search. Try a different keyword or remove
+              some filters.
+            </p>
+          )}
+
+          <ul
+            className={loading ? "results is-loading" : "results"}
+            aria-busy={loading}
+          >
             {data.items.map((profile) => (
               <li key={profile.id} className="card">
                 <div className="card-header">
                   <h2>{profile.name}</h2>
-                  <span className={`badge badge-${profile.profile_type}`}>
-                    {TYPE_LABELS[profile.profile_type] ?? profile.profile_type}
-                  </span>
+                  <div className="badges">
+                    {profile.anonymous && (
+                      <span
+                        className="badge badge-anon"
+                        title="The original text is not shown to protect privacy"
+                      >
+                        Anonymous
+                      </span>
+                    )}
+                    <span className={`badge badge-${profile.profile_type}`}>
+                      {TYPE_LABELS[profile.profile_type] ?? profile.profile_type}
+                    </span>
+                  </div>
                 </div>
                 <p className="meta">
-                  Source: {profile.source}
+                  <span className="source-tag">{profile.source}</span>
                   {profile.region ? ` · ${profile.region}` : ""}
                   {profile.industry ? ` · ${profile.industry}` : ""}
                 </p>
                 {profile.snippet && <p className="snippet">{profile.snippet}…</p>}
-                {profile.anonymous && (
-                  <p className="note">
-                    Anonymous profile: the original text is not shown.
-                  </p>
-                )}
                 {profile.skills.length > 0 && (
                   <ul className="tags">
                     {profile.skills.slice(0, 8).map((skill, index) => (
@@ -291,20 +327,25 @@ export default function SearchPage() {
             ))}
           </ul>
 
-          <div className="pagination">
-            <button disabled={page <= 1} onClick={() => goToPage(page - 1)}>
-              ← Previous
-            </button>
-            <span>
-              Page {page} of {totalPages.toLocaleString()}
-            </span>
-            <button
-              disabled={page >= totalPages}
-              onClick={() => goToPage(page + 1)}
-            >
-              Next →
-            </button>
-          </div>
+          {data.total > 0 && (
+            <div className="pagination">
+              <button
+                disabled={page <= 1 || loading}
+                onClick={() => goToPage(page - 1)}
+              >
+                ← Previous
+              </button>
+              <span>
+                Page {page} of {totalPages.toLocaleString()}
+              </span>
+              <button
+                disabled={page >= totalPages || loading}
+                onClick={() => goToPage(page + 1)}
+              >
+                Next →
+              </button>
+            </div>
+          )}
         </>
       )}
     </main>
