@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 
 from aggregator.ml.features import fit_vectors
 from aggregator.ml.preprocess import preprocess
-from aggregator.ml.read_profiles import get_spark, read_profiles
+from aggregator.ml.read_profiles import get_spark, read_profiles, write_table
 
 # How many similar profiles we keep for each profile
 TOP_N = 10
@@ -62,5 +62,8 @@ if __name__ == "__main__":
     started = time.time()
     similar = find_similar(vectors).cache()
     print("Pairs:", similar.count(), "Seconds:", round(time.time() - started))
+
+    write_table(similar, "similar_profiles")
+    print("Saved to similar_profiles")
 
     spark.stop()
