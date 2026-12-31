@@ -5,6 +5,10 @@ from pyspark.sql import functions as F
 
 from aggregator.ml.read_profiles import get_spark, read_profiles
 
+# Terms written as two words that mean one thing: "front-end" -> "frontend"
+FRONT_BACK_END = r"(?i)\b(front|back)[\s-]?end\b"
+FULL_STACK = r"(?i)\bfull[\s-]?stack\b"
+
 # Split on anything that is not a letter, a digit, "+" or "#"
 SPLIT_PATTERN = r"[^\p{L}\p{N}+#]+"
 
@@ -12,16 +16,14 @@ SPLIT_PATTERN = r"[^\p{L}\p{N}+#]+"
 MIN_WORDS = 30
 
 # Words with no topic in our sources: parts of the HN post template
-EXTRA_STOPWORDS = ["yes", "willing", "relocate", "re", "ve", "ll", "d", "m", "using"]
-
+EXTRA_STOPWORDS = ["yes", "willing", "relocate", "re", "ve", "ll", "d", "m", "using", "full"]
 
 # Joins the three text fields of a profile into one column
 def add_text(profiles: DataFrame) -> DataFrame:
-    return profiles.select(
-        "id",
-        "source",
-        F.concat_ws(" ", "description", "services", "skills").alias("text"),
-    )
+    text = F.concat_ws(" ", "description", "services", "skills")
+    text = F.regexp_replace(text, FRONT_BACK_END, "$1end")
+    text = F.regexp_replace(text, FULL_STACK, "fullstack")
+    return profiles.select("id", "source", text.alias("text"))
 
 
 # Splits the text into lowercase words and removes common English words
