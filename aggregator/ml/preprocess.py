@@ -11,6 +11,9 @@ SPLIT_PATTERN = r"[^\p{L}\p{N}+#]+"
 # Profiles with fewer words than this are too short to compare
 MIN_WORDS = 30
 
+# Words with no topic in our sources: parts of the HN post template
+EXTRA_STOPWORDS = ["yes", "willing", "relocate", "re", "ve", "ll", "d", "m", "using"]
+
 
 # Joins the three text fields of a profile into one column
 def add_text(profiles: DataFrame) -> DataFrame:
@@ -24,7 +27,8 @@ def add_text(profiles: DataFrame) -> DataFrame:
 # Splits the text into lowercase words and removes common English words
 def add_words(df: DataFrame) -> DataFrame:
     tokenizer = RegexTokenizer(inputCol="text", outputCol="tokens", pattern=SPLIT_PATTERN)
-    remover = StopWordsRemover(inputCol="tokens", outputCol="words")
+    stop_words = StopWordsRemover.loadDefaultStopWords("english") + EXTRA_STOPWORDS
+    remover = StopWordsRemover(inputCol="tokens", outputCol="words", stopWords=stop_words)
     return remover.transform(tokenizer.transform(df))
 
 
